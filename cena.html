@@ -1,0 +1,86 @@
+<!doctype html><style>body{margin:0;overflow:hidden}</style>
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import * as T from 'three';
+import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
+import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
+import {GTAOPass} from 'three/addons/postprocessing/GTAOPass.js';
+import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
+import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
+import {SMAAPass} from 'three/addons/postprocessing/SMAAPass.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
+const q=new URLSearchParams(location.search), noite=q.get('tema')!=='dia', W=innerWidth, H=innerHeight;
+const dias=(await (await fetch('dias.json')).json());
+let semente=9; const rnd=()=>{semente=(semente*16807)%2147483647;return semente/2147483647};
+const r=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true}); r.setSize(W,H); r.setPixelRatio(+q.get('pr')||1);
+r.shadowMap.enabled=true; r.shadowMap.type=T.PCFSoftShadowMap; r.toneMapping=noite?T.ACESFilmicToneMapping:T.NoToneMapping; r.toneMappingExposure=1.05;
+document.body.append(r.domElement);
+const fundo=new T.Color(noite?'#000000':'#ffffff'), cena=new T.Scene(); cena.background=fundo;
+cena.environment=new T.PMREMGenerator(r).fromScene(new RoomEnvironment(),.04).texture; cena.environmentIntensity=noite?.24:.5;
+const cam=new T.PerspectiveCamera(23,W/H,1,400);
+// centro com os dias mais fortes, bairros com os mais calmos
+const P=1.5, N=13, casas=[];
+for(let x=-N;x<=N;x++)for(let z=-N;z<=N;z++){const av=v=>v*P+Math.sign(v)*Math.floor((Math.abs(v)+1)/3)*.75;casas.push([av(x),av(z),Math.hypot(x,z)+rnd()*1.3])}
+casas.sort((a,b)=>a[2]-b[2]);
+const ord=[...dias].sort((a,b)=>b[1]-a[1]), max=ord[0][1];
+const raio=Math.max(...casas.slice(0,ord.length).map(c=>Math.hypot(c[0],c[1])))+1.7;
+// a cidade cresce com os dias novos: câmera, luz e altura acompanham (E=1 é a cidade de dez/2026, com 93 prédios)
+const E=raio/12.1193; window.raio=raio; window.escala=E;
+function vidro(cols,andares,forte){
+  const c=document.createElement('canvas'),k=32;c.width=cols*k;c.height=andares*k;const g=c.getContext('2d');g.fillStyle='#000';g.fillRect(0,0,c.width,c.height);
+  const tons=forte?['#ff9a5a','#ffb978','#ff7d52']:['#ffc977','#ffdfa8','#ffb45c','#9fd0ff'];
+  for(let y=0;y<andares;y++){const cheio=rnd()<.12;for(let x=0;x<cols;x++)if(cheio||rnd()<.5){g.globalAlpha=.35+rnd()*.65;g.fillStyle=tons[Math.floor(rnd()*tons.length)];g.fillRect(x*k+6,y*k+8,k-12,k-14)}}
+  const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=16;return t}
+function fachada(cols,andares,base){
+  const c=document.createElement('canvas'),k=32;c.width=cols*k;c.height=andares*k;const g=c.getContext('2d');g.fillStyle=base;g.fillRect(0,0,c.width,c.height);
+  g.fillStyle='rgba(52,92,140,.34)';for(let y=0;y<andares;y++)for(let x=0;x<cols;x++)g.fillRect(x*k+6,y*k+8,k-12,k-14);
+  const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=16;return t}
+const piscas=[];
+ord.forEach(([dia,n],i)=>{
+  const [x,z]=casas[i], f=n/max, h=.7+f*11.5*E, forte=f>.7, l=1.12+rnd()*.2;
+  const blocos=f>.55?[[l,h*.62,0],[l*.78,h*.27,h*.62],[l*.5,h*.11,h*.89]]:f>.3?[[l,h*.78,0],[l*.7,h*.22,h*.78]]:[[l,h,0]];
+  for(const [w,a,y] of blocos){
+    const cols=Math.max(3,Math.round(w*4.2)),and=Math.max(2,Math.round(a*3.6));
+    const lado=noite?new T.MeshStandardMaterial({color:forte?'#7a3444':'#2b3c6b',roughness:.38,metalness:.35,emissive:'#fff',emissiveMap:vidro(cols,and,forte),emissiveIntensity:forte?2.2:1.7})
+      :new T.MeshStandardMaterial({map:fachada(cols,and,forte?'#ff5f3a':f>.45?'#a9c4de':f>.2?'#d5e2ee':'#f1f4f8'),roughness:.6});
+    const topo=new T.MeshStandardMaterial(noite?{color:forte?'#7d3a46':'#33467a',roughness:.6}:{color:forte?'#ff8a68':'#ffffff',roughness:.7});
+    const m=new T.Mesh(new T.BoxGeometry(w,a,w),[lado,lado,topo,topo,lado,lado]);m.position.set(x,y+a/2,z);m.castShadow=m.receiveShadow=true;cena.add(m)}
+  const [tw,ta,ty]=blocos[blocos.length-1],teto=ty+ta,mt=new T.MeshStandardMaterial(noite?{color:forte?'#6b3340':'#2a3a68',roughness:.7}:{color:forte?'#e8553a':'#d3dce6',roughness:.8});
+  const peca=(w,a,d,X,Z)=>{const m=new T.Mesh(new T.BoxGeometry(w,a,d),mt);m.position.set(x+X,teto+a/2,z+Z);m.castShadow=m.receiveShadow=true;cena.add(m)};
+  for(const v of[-1,1]){peca(tw,.07,.05,0,v*(tw/2-.025));peca(.05,.07,tw,v*(tw/2-.025),0)}
+  if(f<=.55){const lado=rnd()<.5?-1:1;peca(tw*.34,.2,tw*.3,lado*tw*.18,-tw*.16);for(let q=0;q<2+rnd()*2;q++)peca(.13,.09,.13,-lado*tw*.2+(rnd()-.5)*.2,(q-1)*.24)}
+  if(f>.55){const a=new T.Mesh(new T.CylinderGeometry(.022,.035,1.5),new T.MeshStandardMaterial({color:noite?'#556':'#aab'}));a.position.set(x,h+.75,z);a.castShadow=true;cena.add(a);
+    const b=new T.Mesh(new T.SphereGeometry(.085),new T.MeshBasicMaterial({color:new T.Color('#ff3b30').multiplyScalar(noite?3:1)}));b.position.set(x,h+1.5,z);cena.add(b);piscas.push(b)}
+});
+// disco da cidade
+const base=new T.Mesh(new T.CylinderGeometry(raio,raio-.25,.9,128),new T.MeshStandardMaterial(noite?{color:'#141b2c',roughness:.8}:{color:'#eef1f5',roughness:.8}));base.position.y=-.45;base.receiveShadow=true;cena.add(base);
+const aro=new T.Mesh(new T.TorusGeometry(raio+.02,.035,8,200),new T.MeshBasicMaterial({color:new T.Color(noite?'#ffb45c':'#ff6a45').multiplyScalar(noite?1.7:1)}));aro.rotation.x=Math.PI/2;aro.position.y=-.05;cena.add(aro);
+if(!noite){const c=document.createElement('canvas');c.width=c.height=512;const g=c.getContext('2d'),gr=g.createRadialGradient(256,256,150,256,256,256);gr.addColorStop(0,'rgba(40,62,92,.42)');gr.addColorStop(1,'rgba(40,62,92,0)');g.fillStyle=gr;g.fillRect(0,0,512,512);
+ const ch=new T.Mesh(new T.PlaneGeometry(raio*2.35,raio*2.35),new T.MeshBasicMaterial({map:new T.CanvasTexture(c),transparent:true,depthWrite:false}));ch.rotation.x=-Math.PI/2;ch.position.set(.6,-1.1,.6);cena.add(ch)}
+const vs=[...new Set(casas.map(c=>+c[0].toFixed(3)))].sort((a,b)=>a-b), av=[];for(let i=1;i<vs.length;i++)if(vs[i]-vs[i-1]>P+.3)av.push((vs[i]+vs[i-1])/2);
+{const c=document.createElement('canvas'),S=2048;c.width=c.height=S;const g=c.getContext('2d'),e=S/(2*raio),m=v=>(v+raio)*e;g.fillStyle=noite?'#0c1220':'#e9eef3';g.fillRect(0,0,S,S);
+ const em=document.createElement('canvas');em.width=em.height=S;const h=em.getContext('2d');h.fillStyle='#000';h.fillRect(0,0,S,S);
+ for(const a of av)for(const k of[0,1]){g.fillStyle=noite?'#1a2338':'#c3ced9';const L=.95*e;k?g.fillRect(m(a)-L/2,0,L,S):g.fillRect(0,m(a)-L/2,S,L);g.strokeStyle=noite?'#55617f':'#ffffff';g.lineWidth=3;g.setLineDash([16,16]);g.beginPath();k?(g.moveTo(m(a),0),g.lineTo(m(a),S)):(g.moveTo(0,m(a)),g.lineTo(S,m(a)));g.stroke();
+  for(let v=-raio;v<raio;v+=1.5)for(const l of[-.55,.55]){const X=k?m(a+l):m(v),Y=k?m(v):m(a+l),gr=h.createRadialGradient(X,Y,0,X,Y,.95*e);gr.addColorStop(0,'rgba(255,176,92,.75)');gr.addColorStop(.25,'rgba(255,150,70,.2)');gr.addColorStop(1,'rgba(255,140,60,0)');h.fillStyle=gr;h.fillRect(X-e,Y-e,2*e,2*e)}}
+ const t1=new T.CanvasTexture(c),t2=new T.CanvasTexture(em);t1.colorSpace=t2.colorSpace=T.SRGBColorSpace;t1.anisotropy=t2.anisotropy=16;
+ const piso=new T.Mesh(new T.CircleGeometry(raio-.02,128),new T.MeshStandardMaterial({map:t1,roughness:.95,emissive:noite?'#fff':'#000',emissiveMap:noite?t2:null,emissiveIntensity:.85}));piso.rotation.x=-Math.PI/2;piso.position.y=.012;piso.receiveShadow=true;cena.add(piso);
+ const arv=[];for(let i=0;i<900&&arv.length<150;i++){const A=rnd()*6.2832,R=(.55+.42*rnd())*raio,x=Math.sin(A)*R,z=Math.cos(A)*R;if(av.some(a=>Math.abs(x-a)<.75||Math.abs(z-a)<.75))continue;if(casas.slice(0,ord.length).some(k=>Math.abs(k[0]-x)<.88&&Math.abs(k[1]-z)<.88))continue;arv.push([x,z,.2+rnd()*.2])}
+ const copa=new T.InstancedMesh(new T.IcosahedronGeometry(1,1),new T.MeshStandardMaterial({color:noite?'#1f6a5c':'#6fae86',roughness:.9,flatShading:true}),arv.length);copa.castShadow=copa.receiveShadow=true;arv.forEach(([x,z,e],i)=>copa.setMatrixAt(i,new T.Matrix4().compose(new T.Vector3(x,e*1.25,z),new T.Quaternion(),new T.Vector3(e,e*1.3,e))));cena.add(copa);window.arvores=arv.length}
+// trânsito: cada avenida dá um número inteiro de voltas no ciclo, para o loop fechar
+const carros=[];
+for(const a of av)for(const eixo of[0,1])for(const s of[-1,1]){const L=Math.sqrt(Math.max(0,(raio-.3)**2-a*a));if(L<2)continue;const n=Math.round(L*1.1);
+  for(let k=0;k<n;k++){const m=new T.Mesh(new T.BoxGeometry(eixo?.1:.34,.09,eixo?.34:.1),new T.MeshBasicMaterial({color:new T.Color(noite?(s>0?'#ffe7b0':'#ff4a3a'):(s>0?'#ff6a45':'#3b4a63')).multiplyScalar(noite?1.8:1)}));cena.add(m);carros.push({m,a:a+s*.17,L,eixo,s,f:(k+rnd()*.6)/n})}}
+if(noite){const lu=new T.DirectionalLight('#8fa8ff',1.55);lu.position.set(-18*E,26*E,12*E);lu.castShadow=true;Object.assign(lu.shadow.camera,{left:-20*E,right:20*E,top:20*E,bottom:-20*E,far:120*E});lu.shadow.mapSize.set(2048,2048);cena.add(lu);
+  const p=new T.PointLight('#ff9d5c',60,30,1.6);p.position.set(0,14*E,0);cena.add(p);cena.fog=new T.Fog(fundo,46*E,86*E)}
+else{const so=new T.DirectionalLight('#fff0da',2.15);so.position.set(-16*E,24*E,14*E);so.castShadow=true;Object.assign(so.shadow.camera,{left:-24*E,right:24*E,top:24*E,bottom:-24*E,far:120*E});so.shadow.mapSize.set(4096,4096);so.shadow.radius=6;so.shadow.normalBias=.03;cena.add(so)}
+const alvo=new T.WebGLRenderTarget(W,H,{type:T.HalfFloatType,samples:4}), comp=new EffectComposer(r,alvo);comp.setPixelRatio(r.getPixelRatio());comp.addPass(new RenderPass(cena,cam));
+const ao=new GTAOPass(cena,cam,W,H);ao.updateGtaoMaterial({radius:.9,distanceExponent:1.4,thickness:1.2,scale:1.3});if(!noite)comp.addPass(ao);
+if(noite)comp.addPass(new UnrealBloomPass(new T.Vector2(W,H),.42,.55,.72));
+comp.addPass(new OutputPass());
+const sol=cena.children.find(o=>o.isDirectionalLight),[lx,ly,lz]=sol.position.toArray();
+window.quadro=t=>{const a=t*Math.PI*2+.7,g=a-.7;sol.position.set(lx*Math.cos(g)+lz*Math.sin(g),ly,lz*Math.cos(g)-lx*Math.sin(g));cam.position.set(Math.sin(a)*53*E,24*E,Math.cos(a)*53*E);cam.lookAt(0,3.7*E,0);
+  for(const c of carros){const u=(((c.f+c.s*t*2)%1)+1)%1*2-1;c.m.position.set(c.eixo?c.a:u*c.L,.07,c.eixo?u*c.L:c.a)}
+  piscas.forEach((b,i)=>b.visible=((t*8+i*.13)%1)<.6);comp.render()};
+quadro(+q.get('t')||0);window.pronto=true;
+</script>
