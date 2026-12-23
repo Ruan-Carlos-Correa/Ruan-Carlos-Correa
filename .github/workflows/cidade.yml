@@ -1,0 +1,70 @@
+name: Cidade
+# Toda segunda grava a cidade de novo com as contribuições atuais.
+# As imagens ficam na branch "imagens", sempre com um commit só, para o repositório não crescer.
+on:
+  schedule:
+    - cron: "20 6 * * 1" # segunda, 03:20 em Brasília
+  workflow_dispatch:
+  pull_request: # só confere se grava: poucos quadros e não publica
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cidade-${{ github.event_name }}
+  cancel-in-progress: true
+
+env:
+  QUADROS: ${{ github.event_name == 'pull_request' && 16 || 360 }}
+  PARTES: 8
+
+jobs:
+  gravar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      matrix:
+        tema: [noite, dia]
+        parte: [0, 1, 2, 3, 4, 5, 6, 7]
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -yqq ffmpeg
+          pip install -q playwright==1.55.0 pillow==12.0.0
+          npm ci --ignore-scripts --no-audit --no-fund
+      - run: python3 grava.py ${{ matrix.tema }} $QUADROS ${{ matrix.parte }} $PARTES
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.tema }}-${{ matrix.parte }}
+          path: saida/
+          retention-days: 1
+
+  publicar:
+    needs: gravar
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: saida
+          merge-multiple: true
+      - run: sudo apt-get update -qq && sudo apt-get install -yqq ffmpeg
+      - run: python3 junta.py
+      - if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd pronto
+          git init -q -b imagens
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add . && git commit -qm "chore: cidade atualizada"
+          git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" imagens
+          # o GitHub desliga agendamento de repositório parado há 60 dias; isto renova o prazo
+          gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/cidade.yml/enable"
