@@ -67,7 +67,7 @@ quadros = range(N * parte // partes, N * (parte + 1) // partes)
 ff = subprocess.Popen(
     ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(QPS), "-i", "-",
      "-vf", "scale=out_color_matrix=bt709:out_range=pc,format=yuv420p10le", "-color_range", "pc", "-colorspace", "bt709",
-     "-color_primaries", "bt709", "-color_trc", "iec61966-2-1", "-c:v", "libsvtav1", "-preset", "5", "-crf", "27", "-g", "999",
+     "-color_primaries", "bt709", "-color_trc", "iec61966-2-1", "-c:v", "libsvtav1", "-preset", "5", "-crf", "35", "-g", "999",
      str(SAIDA / f"{tema}-{parte}.mkv")], stdin=subprocess.PIPE)
 with sync_playwright() as p:
     b = p.chromium.launch(channel="chrome", args=["--ignore-gpu-blocklist", *PLACA])

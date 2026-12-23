@@ -25,7 +25,7 @@ for(let x=-N;x<=N;x++)for(let z=-N;z<=N;z++){const av=v=>v*P+Math.sign(v)*Math.f
 casas.sort((a,b)=>a[2]-b[2]);
 const ord=[...dias].sort((a,b)=>b[1]-a[1]), max=ord[0][1];
 const raio=Math.max(...casas.slice(0,ord.length).map(c=>Math.hypot(c[0],c[1])))+1.7;
-// a cidade cresce com os dias novos: câmera, luz e altura acompanham (E=1 é a cidade de dez/2026, com 97 prédios)
+// a cidade cresce com os dias novos: câmera, luz e altura acompanham (E=1 é a cidade de dez/2026, com 93 prédios)
 const E=raio/12.1193; window.raio=raio; window.escala=E;
 function vidro(cols,andares,forte){
   const c=document.createElement('canvas'),k=32;c.width=cols*k;c.height=andares*k;const g=c.getContext('2d');g.fillStyle='#000';g.fillRect(0,0,c.width,c.height);

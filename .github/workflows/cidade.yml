@@ -21,7 +21,7 @@ env:
 jobs:
   gravar:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 40
     strategy:
       matrix:
         tema: [noite, dia]
@@ -29,7 +29,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          sudo apt-get update -qq && sudo apt-get install -yqq ffmpeg
+          bash instala-ffmpeg.sh
           pip install -q playwright==1.55.0 pillow==12.0.0
           npm ci --ignore-scripts --no-audit --no-fund
       - run: python3 grava.py ${{ matrix.tema }} $QUADROS ${{ matrix.parte }} $PARTES
@@ -54,7 +54,7 @@ jobs:
         with:
           path: saida
           merge-multiple: true
-      - run: sudo apt-get update -qq && sudo apt-get install -yqq ffmpeg
+      - run: bash instala-ffmpeg.sh
       - run: python3 junta.py
       - if: github.event_name != 'pull_request'
         env:
